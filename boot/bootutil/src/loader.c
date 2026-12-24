@@ -653,7 +653,8 @@ check_validity:
         BOOT_LOG_ERR("Image in the %s slot is not valid!",
                      (slot == BOOT_SLOT_PRIMARY) ? "primary" : "secondary");
 #endif
-        if ((slot != BOOT_SLOT_PRIMARY) || ARE_SLOTS_EQUIVALENT()) {
+        if (((slot != BOOT_SLOT_PRIMARY) || ARE_SLOTS_EQUIVALENT()) &&
+            !BOOT_ACTIVE_SLOT_IS_CONFIRMED(state)) {
             boot_scramble_slot(fap, slot);
             /* Image is invalid, erase it to prevent further unnecessary
              * attempts to validate and boot it.
@@ -2284,7 +2285,9 @@ boot_load_and_validate_images(struct boot_loader_state *state)
             rc = boot_load_image_to_sram(state);
             if (rc != 0 ) {
                 /* Image cannot be ramloaded. */
-                boot_remove_image_from_flash(state, active_slot);
+                if (!BOOT_ACTIVE_SLOT_IS_CONFIRMED(state)) {
+                    boot_remove_image_from_flash(state, active_slot);
+                }
                 state->slot_usage[BOOT_CURR_IMG(state)].slot_available[active_slot] = false;
                 state->slot_usage[BOOT_CURR_IMG(state)].active_slot = BOOT_SLOT_NONE;
                 continue;

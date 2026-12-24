@@ -1608,6 +1608,81 @@ impl Images {
         false
     }
 
+    /// Boot an unconfirmed upgrade and check which slots survive the next boot.
+    #[cfg(feature = "ram-load-revert")]
+    pub fn run_ram_load_revert_unconfirmed(&self) -> bool {
+        let mut flash = self.flash.clone();
+        let slots = &self.images[0].slots;
+        mark_upgrade(&mut flash, &slots[0]);
+        mark_permanent_upgrade(&mut flash, &slots[0]);
+        mark_upgrade(&mut flash, &slots[1]);
+
+        let ram = RamBlock::new(self.ram.total - RAM_LOAD_ADDR, RAM_LOAD_ADDR);
+        ram.invoke(|| {
+            for expected in [1, 0, 0] {
+                let result = c::boot_go(&mut flash, &self.areadesc, None, None, true);
+                assert!(result.success());
+                assert_eq!(result.resp().unwrap().image_off as usize, slots[expected].base_off);
+            }
+        });
+        assert!(self.verify_images(&flash, 0, 0));
+        assert!(!self.verify_images(&flash, 1, 1));
+        false
+    }
+
+    /// One bad read must not cost a device its confirmed image. Model it by
+    /// changing the stored payload for one boot only.
+    #[cfg(feature = "ram-load-revert")]
+    pub fn run_ram_load_revert_bad_read(&self, confirmed: bool) -> bool {
+        let mut flash = self.flash.clone();
+        let slot = &self.images[0].slots[0];
+        mark_upgrade(&mut flash, slot);
+        if confirmed {
+            mark_permanent_upgrade(&mut flash, slot);
+        }
+        let flip_payload = |flash: &mut SimMultiFlash| {
+            let dev = flash.get_mut(&slot.dev_id).unwrap();
+            let mut payload = vec![0u8; dev.align()];
+            dev.read(slot.base_off + 32, &mut payload).unwrap();
+            payload[0] ^= 1;
+            dev.set_verify_writes(false);
+            dev.write(slot.base_off + 32, &payload).unwrap();
+            dev.set_verify_writes(true);
+        };
+
+        let ram = RamBlock::new(self.ram.total - RAM_LOAD_ADDR, RAM_LOAD_ADDR);
+        ram.invoke(|| {
+            flip_payload(&mut flash);
+            assert!(!c::boot_go(&mut flash, &self.areadesc, None, None, true).success());
+            if confirmed {
+                flip_payload(&mut flash);
+            }
+            assert_eq!(c::boot_go(&mut flash, &self.areadesc, None, None, true).success(),
+                       confirmed);
+        });
+        // An unconfirmed image that failed validation is still removed.
+        assert_eq!(self.verify_images(&flash, 0, 0), confirmed);
+        false
+    }
+
+    /// Confirmed images that fail before validation are skipped, not erased.
+    #[cfg(feature = "ram-load-revert")]
+    pub fn run_ram_load_revert_load_failure(&self) -> bool {
+        let mut flash = self.flash.clone();
+        let slots = &self.images[0].slots;
+        for slot in slots.iter() {
+            mark_upgrade(&mut flash, slot);
+            mark_permanent_upgrade(&mut flash, slot);
+        }
+        let ram = RamBlock::new(self.ram.total - RAM_LOAD_ADDR, RAM_LOAD_ADDR);
+        ram.invoke(|| {
+            assert!(!c::boot_go(&mut flash, &self.areadesc, None, None, true).success());
+        });
+        assert!(self.verify_images(&flash, 0, 0));
+        assert!(self.verify_images(&flash, 1, 1));
+        false
+    }
+
     /// Test the split ram-loading.
     pub fn run_split_ram_load(&self) -> bool {
         if !Caps::RamLoad.present() {
