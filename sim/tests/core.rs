@@ -92,6 +92,11 @@ sim_test!(revert_ram_load_bad_read_unconfirmed, make_no_upgrade_image(&NO_DEPS, 
 #[cfg(feature = "ram-load-revert")]
 sim_test!(revert_ram_load_load_failure, make_no_upgrade_image(&NO_DEPS, ImageManipulation::IgnoreRamLoadFlag), run_ram_load_revert_load_failure());
 
+#[cfg(feature = "ram-load-revert")]
+sim_test!(revert_ram_load_bad_trailer_read, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_ram_load_revert_bad_trailer_read());
+#[cfg(feature = "ram-load-revert")]
+sim_test!(revert_ram_load_erase_failure, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_ram_load_revert_erase_failure());
+
 #[cfg(all(feature = "ram-load", not(feature = "ram-load-revert")))]
 sim_test!(ram_load_validation_sources, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_validation_sources());
 

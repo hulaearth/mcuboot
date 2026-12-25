@@ -313,8 +313,8 @@ struct boot_loader_state {
 
 /*
  * A RAM-load failure can come from one bad flash read or RAM fault. A confirmed
- * image has booted before and may be the only one left, so skip it for this
- * boot instead of erasing it. It is validated again on every boot.
+ * image may be the only one left, so skip it for this boot instead of erasing
+ * it. It is validated again on every boot.
  */
 #if defined(MCUBOOT_RAM_LOAD_REVERT)
 #define BOOT_ACTIVE_SLOT_IS_CONFIRMED(state) \
