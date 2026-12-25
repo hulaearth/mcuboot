@@ -653,7 +653,8 @@ check_validity:
         BOOT_LOG_ERR("Image in the %s slot is not valid!",
                      (slot == BOOT_SLOT_PRIMARY) ? "primary" : "secondary");
 #endif
-        if ((slot != BOOT_SLOT_PRIMARY) || ARE_SLOTS_EQUIVALENT()) {
+        if (((slot != BOOT_SLOT_PRIMARY) || ARE_SLOTS_EQUIVALENT()) &&
+            !BOOT_ACTIVE_SLOT_IS_CONFIRMED(state)) {
             boot_scramble_slot(fap, slot);
             /* Image is invalid, erase it to prevent further unnecessary
              * attempts to validate and boot it.
@@ -2140,6 +2141,14 @@ print_loaded_images(struct boot_loader_state *state)
 
 #if (defined(MCUBOOT_DIRECT_XIP) && defined(MCUBOOT_DIRECT_XIP_REVERT)) || \
     (defined(MCUBOOT_RAM_LOAD) && defined(MCUBOOT_RAM_LOAD_REVERT))
+static bool
+boot_trial_failed_or_invalid(const struct boot_swap_state *swap_state)
+{
+    return swap_state->magic != BOOT_MAGIC_GOOD ||
+           (swap_state->copy_done == BOOT_FLAG_SET &&
+            swap_state->image_ok != BOOT_FLAG_SET);
+}
+
 /**
  * Checks whether the active slot of the current image was previously selected
  * to run. Erases the image if it was selected but its execution failed,
@@ -2168,9 +2177,14 @@ boot_select_or_erase(struct boot_loader_state *state)
     rc = boot_read_swap_state(fap, active_swap_state);
     assert(rc == 0);
 
-    if (active_swap_state->magic != BOOT_MAGIC_GOOD ||
-        (active_swap_state->copy_done == BOOT_FLAG_SET &&
-         active_swap_state->image_ok  != BOOT_FLAG_SET)) {
+    if (boot_trial_failed_or_invalid(active_swap_state)) {
+        /* Read again: one bad read must not erase a confirmed image. */
+        memset(active_swap_state, 0, sizeof(struct boot_swap_state));
+        rc = boot_read_swap_state(fap, active_swap_state);
+        assert(rc == 0);
+    }
+
+    if (boot_trial_failed_or_invalid(active_swap_state)) {
         /*
          * A reboot happened without the image being confirmed at
          * runtime or its trailer is corrupted/invalid. Erase the image
@@ -2179,7 +2193,11 @@ boot_select_or_erase(struct boot_loader_state *state)
         BOOT_LOG_DBG("Erasing faulty image in the %s slot.",
                      (active_slot == BOOT_SLOT_PRIMARY) ? "primary" : "secondary");
         rc = boot_scramble_region(fap, 0, flash_area_get_size(fap), false);
-        assert(rc == 0);
+        if (rc != 0) {
+            /* The trailer still rejects this image. Try the other slot. */
+            BOOT_LOG_ERR("Failed to erase the %s slot: %d",
+                         (active_slot == BOOT_SLOT_PRIMARY) ? "primary" : "secondary", rc);
+        }
         rc = -1;
     } else {
         if (active_swap_state->copy_done != BOOT_FLAG_SET) {
@@ -2284,7 +2302,9 @@ boot_load_and_validate_images(struct boot_loader_state *state)
             rc = boot_load_image_to_sram(state);
             if (rc != 0 ) {
                 /* Image cannot be ramloaded. */
-                boot_remove_image_from_flash(state, active_slot);
+                if (!BOOT_ACTIVE_SLOT_IS_CONFIRMED(state)) {
+                    boot_remove_image_from_flash(state, active_slot);
+                }
                 state->slot_usage[BOOT_CURR_IMG(state)].slot_available[active_slot] = false;
                 state->slot_usage[BOOT_CURR_IMG(state)].active_slot = BOOT_SLOT_NONE;
                 continue;

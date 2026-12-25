@@ -68,9 +68,9 @@ sim_test!(status_write_fails_with_reset, make_image(&NO_DEPS, true), run_with_st
 sim_test!(downgrade_prevention, make_image(&REV_DEPS, true), run_nodowngrade());
 
 sim_test!(direct_xip_first, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_direct_xip());
-#[cfg(not(feature = "check-load-addr"))]
+#[cfg(not(any(feature = "check-load-addr", feature = "ram-load-revert")))]
 sim_test!(ram_load_first, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_ram_load());
-#[cfg(not(feature = "check-load-addr"))]
+#[cfg(not(any(feature = "check-load-addr", feature = "ram-load-revert")))]
 sim_test!(ram_load_split, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_split_ram_load());
 #[cfg(not(feature = "check-load-addr"))]
 sim_test!(ram_load_from_flash, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_ram_load_from_flash());
@@ -80,10 +80,24 @@ sim_test!(ram_load_out_of_bounds, make_no_upgrade_image(&NO_DEPS, ImageManipulat
 sim_test!(ram_load_missing_header_flag, make_no_upgrade_image(&NO_DEPS, ImageManipulation::IgnoreRamLoadFlag), run_ram_load_boot_with_result(false));
 #[cfg(not(feature = "check-load-addr"))]
 sim_test!(ram_load_failed_validation, make_no_upgrade_image(&NO_DEPS, ImageManipulation::BadSignature), run_ram_load_boot_with_result(false));
-#[cfg(not(feature = "check-load-addr"))]
+#[cfg(not(any(feature = "check-load-addr", feature = "ram-load-revert")))]
 sim_test!(ram_load_corrupt_higher_version_image, make_no_upgrade_image(&NO_DEPS, ImageManipulation::CorruptHigherVersionImage), run_ram_load_boot_with_result(true));
 
-#[cfg(feature = "ram-load")]
+#[cfg(feature = "ram-load-revert")]
+sim_test!(revert_ram_load_unconfirmed, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_ram_load_revert_unconfirmed());
+#[cfg(feature = "ram-load-revert")]
+sim_test!(revert_ram_load_bad_read_confirmed, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_ram_load_revert_bad_read(true));
+#[cfg(feature = "ram-load-revert")]
+sim_test!(revert_ram_load_bad_read_unconfirmed, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_ram_load_revert_bad_read(false));
+#[cfg(feature = "ram-load-revert")]
+sim_test!(revert_ram_load_load_failure, make_no_upgrade_image(&NO_DEPS, ImageManipulation::IgnoreRamLoadFlag), run_ram_load_revert_load_failure());
+
+#[cfg(feature = "ram-load-revert")]
+sim_test!(revert_ram_load_bad_trailer_read, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_ram_load_revert_bad_trailer_read());
+#[cfg(feature = "ram-load-revert")]
+sim_test!(revert_ram_load_erase_failure, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_ram_load_revert_erase_failure());
+
+#[cfg(all(feature = "ram-load", not(feature = "ram-load-revert")))]
 sim_test!(ram_load_validation_sources, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_validation_sources());
 
 sim_test!(hw_prot_missing_security_cnt, make_image_with_security_counter(None), run_hw_rollback_prot());

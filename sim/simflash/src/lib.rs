@@ -18,6 +18,7 @@ use rand::{
     Rng,
 };
 use std::{
+    cell::Cell,
     collections::HashMap,
     fs::File,
     io::{self, Write},
@@ -59,6 +60,12 @@ pub trait Flash {
     fn add_bad_region(&mut self, offset: usize, len: usize, rate: f32) -> Result<()>;
     fn reset_bad_regions(&mut self);
 
+    /// Flip one bit of the byte at `offset` in the next read that covers it.
+    fn add_read_fault(&mut self, offset: usize);
+
+    /// Make every erase fail while enabled.
+    fn set_erase_fails(&mut self, enable: bool);
+
     fn set_verify_writes(&mut self, enable: bool);
 
     fn sector_iter(&self) -> SectorIter<'_>;
@@ -90,6 +97,8 @@ pub struct SimFlash {
     write_safe: Vec<bool>,
     sectors: Vec<usize>,
     bad_region: Vec<(usize, usize, f32)>,
+    read_fault: Cell<Option<usize>>,
+    erase_fails: bool,
     // Alignment required for writes.
     align: usize,
     verify_writes: bool,
@@ -109,6 +118,8 @@ impl SimFlash {
             write_safe: vec![true; total],
             sectors,
             bad_region: Vec::new(),
+            read_fault: Cell::new(None),
+            erase_fails: false,
             align,
             verify_writes: true,
             erased_val,
@@ -150,6 +161,9 @@ impl Flash for SimFlash {
     /// strict, and make sure that the passed arguments are exactly at a sector boundary, otherwise
     /// return an error.
     fn erase(&mut self, offset: usize, len: usize) -> Result<()> {
+        if self.erase_fails {
+            bail!(esimulatedwrite(format!("Ignoring erase at {:#x}", offset)));
+        }
         let (_start, slen) = self.get_sector(offset).ok_or_else(|| ebounds("start"))?;
         let (end, elen) = self.get_sector(offset + len - 1).ok_or_else(|| ebounds("end"))?;
 
@@ -224,6 +238,12 @@ impl Flash for SimFlash {
 
         let sub = &self.data[offset .. offset + data.len()];
         data.copy_from_slice(sub);
+        if let Some(fault) = self.read_fault.get() {
+            if fault >= offset && fault < offset + data.len() {
+                data[fault - offset] ^= 0x02;
+                self.read_fault.set(None);
+            }
+        }
         Ok(())
     }
 
@@ -242,6 +262,14 @@ impl Flash for SimFlash {
 
     fn reset_bad_regions(&mut self) {
         self.bad_region.clear();
+    }
+
+    fn add_read_fault(&mut self, offset: usize) {
+        self.read_fault.set(Some(offset));
+    }
+
+    fn set_erase_fails(&mut self, enable: bool) {
+        self.erase_fails = enable;
     }
 
     fn set_verify_writes(&mut self, enable: bool) {

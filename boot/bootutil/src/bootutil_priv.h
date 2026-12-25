@@ -311,6 +311,18 @@ struct boot_loader_state {
 #endif /* MCUBOOT_DIRECT_XIP || MCUBOOT_RAM_LOAD */
 };
 
+/*
+ * A RAM-load failure can come from one bad flash read or RAM fault. A confirmed
+ * image may be the only one left, so skip it for this boot instead of erasing
+ * it. It is validated again on every boot.
+ */
+#if defined(MCUBOOT_RAM_LOAD_REVERT)
+#define BOOT_ACTIVE_SLOT_IS_CONFIRMED(state) \
+    ((state)->slot_usage[BOOT_CURR_IMG(state)].swap_state.image_ok == BOOT_FLAG_SET)
+#else
+#define BOOT_ACTIVE_SLOT_IS_CONFIRMED(state) false
+#endif
+
 struct boot_sector_buffer {
     boot_sector_t primary[BOOT_IMAGE_NUMBER][BOOT_MAX_IMG_SECTORS];
     boot_sector_t secondary[BOOT_IMAGE_NUMBER][BOOT_MAX_IMG_SECTORS];

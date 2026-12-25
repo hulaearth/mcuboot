@@ -38,6 +38,7 @@ fn main() {
     let multiimage = env::var("CARGO_FEATURE_MULTIIMAGE").is_ok();
     let downgrade_prevention = env::var("CARGO_FEATURE_DOWNGRADE_PREVENTION").is_ok();
     let ram_load = env::var("CARGO_FEATURE_RAM_LOAD").is_ok();
+    let ram_load_revert = env::var("CARGO_FEATURE_RAM_LOAD_REVERT").is_ok();
     let direct_xip = env::var("CARGO_FEATURE_DIRECT_XIP").is_ok();
     let max_align_16 = env::var("CARGO_FEATURE_MAX_ALIGN_16").is_ok();
     let max_align_32 = env::var("CARGO_FEATURE_MAX_ALIGN_32").is_ok();
@@ -110,6 +111,10 @@ fn main() {
 
     if ram_load {
         conf.conf.define("MCUBOOT_RAM_LOAD", None);
+    }
+
+    if ram_load_revert {
+        conf.conf.define("MCUBOOT_RAM_LOAD_REVERT", None);
     }
 
     if direct_xip {
